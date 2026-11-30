@@ -181,16 +181,22 @@ def diagnose_emails():
         import os as _os
         from processor.netsuite import _build_auth_header
         account_id = _os.environ.get("NS_ACCOUNT_ID", "3412280")
-        start_iso  = _dt.date(year, month, 1).strftime("%Y-%m-%d")
-        end_iso    = end_d.strftime("%Y-%m-%d")
-        rest_url   = (
+        # The Records API parses dates in the account's format (MM/DD/YYYY here), not ISO.
+        start_iso  = _dt.date(year, month, 1).strftime("%m/%d/%Y")
+        end_iso    = end_d.strftime("%m/%d/%Y")
+        base_url   = (
             f"https://{account_id}.suitetalk.api.netsuite.com"
             f"/services/rest/record/v1/message"
-            f"?q=messagedate+AFTER+%22{start_iso}%22+AND+messagedate+BEFORE+%22{end_iso}%22"
-            f"&limit=5"
         )
-        auth = _build_auth_header("GET", rest_url.split("?")[0])
-        resp = requests.get(rest_url, headers={"Authorization": auth, "Accept": "application/json"})
+        # Every query-string parameter must also be in the OAuth signature base string.
+        # Signing only the bare URL makes NetSuite answer 401 InvalidSignature, so sign
+        # the same dict that is sent, with the same (decoded) values.
+        params = {
+            "q": f'messagedate AFTER "{start_iso}" AND messagedate BEFORE "{end_iso}"',
+            "limit": "5",
+        }
+        auth = _build_auth_header("GET", base_url, params)
+        resp = requests.get(base_url, params=params, headers={"Authorization": auth, "Accept": "application/json"})
         tests["records_api_messages"] = {"status": resp.status_code, "body": resp.json() if resp.content else {}}
     except Exception as e:
         tests["records_api_messages"] = {"error": str(e)}
