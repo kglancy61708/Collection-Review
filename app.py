@@ -192,7 +192,9 @@ def diagnose_emails():
         # Signing only the bare URL makes NetSuite answer 401 InvalidSignature, so sign
         # the same dict that is sent, with the same (decoded) values.
         params = {
-            "q": f'messagedate AFTER "{start_iso}" AND messagedate BEFORE "{end_iso}"',
+            # ON_OR_AFTER, not AFTER: AFTER is strict and would drop messages dated on the 1st,
+            # which the SuiteQL probes above include. end_iso is the first day of the next month.
+            "q": f'messagedate ON_OR_AFTER "{start_iso}" AND messagedate BEFORE "{end_iso}"',
             "limit": "5",
         }
         auth = _build_auth_header("GET", base_url, params)
