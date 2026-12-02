@@ -581,12 +581,25 @@ def pull_metrics_data(
         logger.error("Collections notes query failed: %s", e)
         raise RuntimeError(f"Collections Notes query failed: {e}")
 
-    # Try RESTlet first (bypasses SuiteQL row-level message restriction),
-    # then fall back to SuiteQL message table, then bare message table query.
+    # Pull emails: Box file first, then RESTlet, then SuiteQL message table.
     raw_messages = []
+
+    # 1. Box — most reliable source; avoids NetSuite row-level security
+    if os.environ.get("BOX_CLIENT_ID") and os.environ.get("BOX_CLIENT_SECRET"):
+        try:
+            if progress_cb:
+                progress_cb("Pulling emails from Box…")
+            from .box_emails import pull_emails_from_box
+            raw_messages = pull_emails_from_box(month, year)
+            logger.info("Email pull: Box returned %d rows", len(raw_messages))
+        except Exception as e:
+            logger.warning("Box email pull failed (%s), falling back", e)
+            raw_messages = []
+
+    # 2. RESTlet fallback
     restlet_script = os.environ.get("NS_RESTLET_SCRIPT_ID", "")
     restlet_deploy = os.environ.get("NS_RESTLET_DEPLOY_ID", "1")
-    if restlet_script:
+    if not raw_messages and restlet_script:
         try:
             if progress_cb:
                 progress_cb("Pulling emails via RESTlet…")
@@ -598,6 +611,7 @@ def pull_metrics_data(
             logger.warning("RESTlet failed (%s), falling back to message table", e)
             raw_messages = []
 
+    # 3. SuiteQL message table (limited by row-level security — may return 0)
     if not raw_messages:
         try:
             raw_messages = _run_query(_build_messages_query(month, year),
