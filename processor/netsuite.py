@@ -495,7 +495,7 @@ def _build_messages_query(month: int, year: int) -> str:
     else:
         end = _dt.date(year, month + 1, 1).strftime("'%m/%d/%Y'")
 
-    default_rep_ids = "4803453, 354449"  # Yoniva Rosas, Maria Esperalda
+    default_rep_ids = "4803453, 4271440"  # Yoniva Rosas, Maria Quilantan
     rep_ids = os.environ.get("NS_COLLECTIONS_REP_IDS", default_rep_ids)
 
     return f"""
