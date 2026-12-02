@@ -217,7 +217,31 @@ def diagnose_emails():
     except Exception as e:
         tests["distinct_incoming_values"] = {"error": str(e)}
 
-    # 6. Phone call / activity table — email-type activities this month
+    # 6. Find employee IDs for collections reps by name
+    try:
+        r = _suiteql_request(
+            "SELECT id, entityid, firstname, lastname FROM employee "
+            "WHERE (LOWER(firstname) LIKE 'yoniv%' OR LOWER(firstname) LIKE 'maria%' "
+            "OR LOWER(lastname) LIKE 'rosas%' OR LOWER(lastname) LIKE 'novaez%' "
+            "OR LOWER(lastname) LIKE 'novae%') AND isinactive = 'F'",
+            offset=0)
+        tests["collections_rep_ids"] = r.get("items", [])
+    except Exception as e:
+        tests["collections_rep_ids"] = {"error": str(e)}
+
+    # 6b. Authors active in message table this month (top 10 by count)
+    try:
+        q = f"""SELECT m.author, COUNT(*) AS cnt FROM message m
+                WHERE m.messagedate >= TO_DATE({start}, 'MM/DD/YYYY')
+                  AND m.messagedate <  TO_DATE({end}, 'MM/DD/YYYY')
+                  AND m.incoming = 'F'
+                GROUP BY m.author ORDER BY cnt DESC"""
+        r = _suiteql_request(q, offset=0)
+        tests["top_authors_this_month"] = r.get("items", [])[:10]
+    except Exception as e:
+        tests["top_authors_this_month"] = {"error": str(e)}
+
+    # 7. Phone call / activity table — email-type activities this month
     try:
         q = f"""SELECT COUNT(*) AS cnt FROM phonecall pc
                 WHERE pc.startdate >= TO_DATE({start}, 'MM/DD/YYYY')
