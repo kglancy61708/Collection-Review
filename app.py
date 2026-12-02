@@ -10,7 +10,9 @@ import os
 import threading
 import uuid
 
-from flask import Flask, jsonify, render_template, request, send_file
+from flask import Flask, jsonify, redirect, render_template, request, send_file, session, url_for
+from functools import wraps
+from werkzeug.security import check_password_hash, generate_password_hash
 
 import csv
 import requests
@@ -26,6 +28,33 @@ logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024  # 50 MB upload limit
+app.secret_key = os.environ.get("FLASK_SECRET_KEY", "dev-only-change-in-prod")
+
+# ---------------------------------------------------------------------------
+# Auth — users keyed by username, passwords from env vars
+# ---------------------------------------------------------------------------
+_USERS = {
+    "nwharton": os.environ.get("PASS_NWHARTON", ""),
+    "sriley":   os.environ.get("PASS_SRILEY",   ""),
+    "kglancy":  os.environ.get("PASS_KGLANCY",  ""),
+}
+
+def _check_login(username: str, password: str) -> bool:
+    stored = _USERS.get(username, "")
+    if not stored or not password:
+        return False
+    # Passwords stored as werkzeug hashes (pbkdf2:sha256:...) OR plain text for initial setup
+    if stored.startswith("pbkdf2:") or stored.startswith("scrypt:"):
+        return check_password_hash(stored, password)
+    return stored == password  # plain text fallback (use hash utility to upgrade)
+
+def login_required(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if not session.get("user"):
+            return redirect(url_for("login", next=request.path))
+        return f(*args, **kwargs)
+    return decorated
 
 # ---------------------------------------------------------------------------
 # In-memory job store for async NS pulls
@@ -59,8 +88,43 @@ def handle_exception(e):
 
 
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Auth gate — applied before every request except login/logout/health
+# ---------------------------------------------------------------------------
+
+_PUBLIC_ROUTES = {"login", "logout", "health", "static"}
+
+@app.before_request
+def require_login():
+    if request.endpoint in _PUBLIC_ROUTES:
+        return None
+    if not session.get("user"):
+        return redirect(url_for("login", next=request.path))
+
+# ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if session.get("user"):
+        return redirect(url_for("index"))
+    error = None
+    if request.method == "POST":
+        username = request.form.get("username", "").strip().lower()
+        password = request.form.get("password", "")
+        if _check_login(username, password):
+            session["user"] = username
+            session.permanent = True
+            next_url = request.args.get("next") or url_for("index")
+            return redirect(next_url)
+        error = "Invalid username or password."
+    return render_template("login.html", error=error)
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("login"))
 
 @app.route("/")
 def index():
