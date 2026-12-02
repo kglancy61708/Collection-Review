@@ -483,15 +483,21 @@ def _build_savedsearch_emails_query() -> str:
 
 
 def _build_messages_query(month: int, year: int) -> str:
-    """Outbound NetSuite emails (Message entity) for a given month — message table fallback."""
+    """
+    Outbound collections emails from Yoniva Rosas (4803453) and Maria Esperalda (354449).
+    Filters by author so automated system messages are excluded.
+    Set NS_COLLECTIONS_REP_IDS env var to override (comma-separated employee IDs).
+    """
     import datetime as _dt
     start = _dt.date(year, month, 1).strftime("'%m/%d/%Y'")
     if month == 12:
         end = _dt.date(year + 1, 1, 1).strftime("'%m/%d/%Y'")
     else:
         end = _dt.date(year, month + 1, 1).strftime("'%m/%d/%Y'")
-    # Join customer to get altname : entityid so account IDs can be extracted.
-    # LEFT JOIN so messages to non-customer entities are still returned (entity null = no match).
+
+    default_rep_ids = "4803453, 354449"  # Yoniva Rosas, Maria Esperalda
+    rep_ids = os.environ.get("NS_COLLECTIONS_REP_IDS", default_rep_ids)
+
     return f"""
 SELECT
   CASE WHEN c.id IS NOT NULL
@@ -505,6 +511,8 @@ FROM message m
 LEFT JOIN customer c ON m.entity = c.id
 WHERE m.messagedate >= TO_DATE({start}, 'MM/DD/YYYY')
   AND m.messagedate <  TO_DATE({end},   'MM/DD/YYYY')
+  AND m.incoming = 'F'
+  AND m.author IN ({rep_ids})
 ORDER BY m.messagedate
 """
 
