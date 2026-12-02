@@ -551,6 +551,12 @@ def _normalise_message_rows(rows: list[dict]) -> list[dict]:
         # If display name lacks an account ID, append the entity_id so _acct_id() can extract it
         if eid_val and not re.search(r'[0-9]{2}[A-Z]{2,5}[0-9]{2,5}', cust_val):
             cust_val = f"{cust_val} : {eid_val}" if cust_val else eid_val
+        # Last resort: extract account ID from subject line (RESTlet may leave customer empty)
+        if not re.search(r'[0-9]{2}[A-Z]{2,5}[0-9]{2,5}', cust_val):
+            subj = g("subject", "Subject")
+            m = re.search(r'([0-9]{2}[A-Z]{2,5}[0-9]{2,5})', subj)
+            if m:
+                cust_val = m.group(1).upper()
         result.append({
             "customer": cust_val,
             "author":   g("author", "Author", "From", "Sender"),
